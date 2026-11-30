@@ -14,14 +14,15 @@ from scipy.spatial import KDTree
 from sklearn.metrics import root_mean_squared_error
 
 plot = True
-plot_mesh = False
+plot_mesh = True
 ran = 50
+pct = 5
 #--------establish comparison--------#
 # load data
 sphere_mesh = joblib.load(projdir + "/data/fsLR-4k_sphere_grf.pkl")
 
 # load even sample
-sampl = joblib.load(projdir + '/data/sampling/fsLR-4k_sphere_samp-fibonacci_pct-5.pkl')[1]
+sampl = joblib.load(projdir + f'/data/sampling/fsLR-4k_sphere_samp-fibonacci_pct-{pct}.pkl')[1]
 kc, kv, uc, uv = sampl
 kv = np.array(kv)
 uv = np.array(uv)
@@ -60,9 +61,13 @@ y_preds, y_error = stochastic.interpolate_Krige(
     method='Ordinary')
 print("Done kriging")
 
+full_preds = np.zeros(sphere_mesh.n_points)
+full_preds[kv.flatten().astype(int)] = vals[kv.flatten().astype(int)]
+full_preds[uv.flatten().astype(int)] = y_preds
+
 # this establishes a baseline comparison
 if plot_mesh:
-    pl = pv.Plotter(shape = (1, 3), window_size = (400 * 3, 400))
+    pl = pv.Plotter(shape = (1, 4), window_size = (400 * 4, 400))
     
     pl.subplot(0, 0)
     tmp_mesh = copy.deepcopy(sphere_mesh); tmp_mesh.clear_data()
@@ -71,19 +76,23 @@ if plot_mesh:
     pl.camera_position = "yz"
 
     pl.subplot(0, 1)
-    pl.add_points(kc[:, :, 0], scalars = vals[kv.flatten().astype(int)], cmap = bpr, **point_aes)
+    tmp_mesh = copy.deepcopy(sphere_mesh); tmp_mesh.clear_data()
+    pl.add_points(kc[:, :, 0], scalars = vals[kv.flatten().astype(int)], cmap = bpr, show_scalar_bar=False, **point_aes)
     pl.add_mesh(tmp_mesh, color = eggshell, **mesh_aes)
+    pl.add_text(f"{str(pct)}%")
     pl.camera_position = "yz"
 
     pl.subplot(0, 2)
-    pl.add_mesh(tmp_mesh, scalars = y_preds, cmap = bpr, **mesh_aes)
+    pl.add_mesh(tmp_mesh, scalars = full_preds, cmap = bpr, **mesh_aes)
+    pl.add_text("ok")
     pl.camera_position = "yz"
 
     pl.subplot(0, 3)
-    pl.add_mesh(tmp_mesh, scalars = y_error, cmap = "viridis", **mesh_aes)
+    pl.add_points(uc[:, :, 0], scalars = y_error, cmap = "viridis", **point_aes)
+    pl.add_text("uncertainty")
     pl.camera_position = "yz"
 
-    pl.save_graphic(projdir + "/figs/missing_grf_take2.svg")
+    pl.save_graphic(projdir + "/figs/missing_grf_take2_baseline.svg")
     pl.close()
 
 nrmse = root_mean_squared_error(
@@ -119,7 +128,7 @@ weights = gaussian_sphere(sphere_mesh.points, sphere_mesh.points[centroid], .5)
 w = weights[kv.flatten().astype(int)]
 p = w / w.sum()
 np.random.seed = 321
-remove = np.random.choice(kv.flatten().astype(int), size=100, replace=False, p=p)
+remove = np.random.choice(kv.flatten().astype(int), size=kv.shape[0] // 5, replace=False, p=p)
 print(remove)
 
 # compute variogram (gaussian)
@@ -141,7 +150,7 @@ if plot:
     plt.tight_layout(); plt.show()
 
 # krige it
-y_missing_preds, y_misssing_error = stochastic.interpolate_Krige(
+y_missing_preds, y_missing_error = stochastic.interpolate_Krige(
     X0=sphere_mesh.points[missing_kv],
     Y0=vals[missing_kv],
     Dist=Dist,
@@ -149,6 +158,40 @@ y_missing_preds, y_misssing_error = stochastic.interpolate_Krige(
     model="gaussian",
     method="Ordinary"
 )
+
+full_missing_preds = np.zeros(sphere_mesh.n_points)
+full_missing_preds[kv.flatten().astype(int)] = vals[kv.flatten().astype(int)]
+full_missing_preds[uv.flatten().astype(int)] = y_missing_preds
+
+if plot_mesh:
+    pl = pv.Plotter(shape = (1, 4), window_size = (400 * 4, 400))
+    
+    pl.subplot(0, 0)
+    tmp_mesh = copy.deepcopy(sphere_mesh); tmp_mesh.clear_data()
+    pl.add_mesh(tmp_mesh, scalars = vals, cmap = bpr, **mesh_aes)
+    pl.add_text(f"GRF {str(ran)}mm")
+    pl.camera_position = "yz"
+
+    pl.subplot(0, 1)
+    pl.add_points(sphere_mesh.points[missing_kv], scalars = vals[missing_kv], cmap = bpr, show_scalar_bar=False, **point_aes)
+    pl.add_mesh(tmp_mesh, color = eggshell, **mesh_aes)
+    pl.add_text(f"{str(pct)}%")
+    pl.camera_position = "yz"
+
+    pl.subplot(0, 2)
+    tmp_mesh = copy.deepcopy(sphere_mesh); tmp_mesh.clear_data()
+    pl.add_mesh(tmp_mesh, scalars = full_missing_preds, cmap = bpr, **mesh_aes)
+    pl.add_text("ok")
+    pl.camera_position = "yz"
+
+    pl.subplot(0, 3)
+    pl.add_points(uc[:, :, 0], scalars = y_missing_error, cmap = "viridis", **point_aes)
+    pl.add_text("uncertainty")
+    pl.camera_position = "yz"
+
+    pl.save_graphic(projdir + "/figs/missing_grf_take2.svg")
+    pl.close()
+
 
 nrmse = root_mean_squared_error(
     y_pred=y_missing_preds,

@@ -19,20 +19,24 @@ ran = 50
 pct = 5
 #--------establish comparison--------#
 # load data
-sphere_mesh = joblib.load(projdir + "/data/fsLR-4k_sphere_grf.pkl")
+#sphere_mesh = joblib.load(projdir + "/data/fsLR-4k_sphere_grf.pkl")
+reduced_mesh = joblib.load(projdir + "/data/fsLR-4k_reduced-midthickness_neuromaps.pkl")
 
 # load even sample
-sampl = joblib.load(projdir + f'/data/sampling/fsLR-4k_sphere_samp-fibonacci_pct-{pct}.pkl')[1]
+sampl = joblib.load(projdir + f'/data/sampling/fsLR-4k_reduced-midthickness_samp-fibonacci_pct-{pct}.pkl')[1]
 kc, kv, uc, uv = sampl
 kv = np.array(kv)
 uv = np.array(uv)
 # compute empirical variogram
-vals = sphere_mesh[str(ran)]
-Dist = helpers.internal_distance_matrix(sphere_mesh.points)
+#vals = sphere_mesh[str(ran)]
+vals = reduced_mesh["hcps1200_thickness"]
+#Dist = helpers.internal_distance_matrix(sphere_mesh.points)
+Dist = helpers.internal_distance_matrix(reduced_mesh.points)
+
 
 h, vgm_all, N_all = helpers.get_empirical_variogram_fast(
     x=vals,
-    X=sphere_mesh.points,
+    X=reduced_mesh.points,
     D=Dist,
     nh=25)
 # the whole mesh
